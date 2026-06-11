@@ -1,0 +1,597 @@
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <!-- iPhoneで勝手にズームされるのを防止、端末の画面サイズに最適化 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>FitTrack Split</title>
+  
+  <!-- Tailwind CSS (CDN版) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Lucide Icons (アイコン用) -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <style>
+    /* iOSのスクロール時のバウンスや余計な選択動作を抑制 */
+    body {
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    input {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    /* スムーズなタブ切り替えアニメーション用 */
+    .tab-content {
+      display: none;
+    }
+    .tab-content.active {
+      display: block;
+      animation: fadeIn 0.25s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-[#f8fafc] text-gray-900 pb-[calc(88px+env(safe-area-inset-bottom))] min-h-screen">
+
+  <!-- APP HEADER -->
+  <header class="bg-white/80 backdrop-blur-xl border-b border-gray-100 sticky top-0 z-50 px-5 py-4 pt-[max(env(safe-area-inset-top),16px)] flex items-center justify-center shadow-sm">
+    <div class="flex items-center gap-2 text-blue-600">
+      <i data-lucide="dumbbell" class="w-6 h-6"></i>
+      <h1 class="text-xl font-black tracking-tighter">FitTrack <span class="text-xs font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full ml-1">Split</span></h1>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="max-w-md mx-auto p-4 md:pt-6">
+    
+    <!-- 1. RECORD TAB (記録画面) -->
+    <section id="tab-record" class="tab-content active space-y-5">
+      <!-- 日付セレクター -->
+      <div class="bg-white/80 backdrop-blur-md rounded-2xl shadow-sm p-3 flex items-center justify-between border border-gray-100 sticky top-[72px] z-10">
+        <button onclick="changeDate(-1)" class="p-3 bg-gray-50 hover:bg-gray-100 rounded-full active:scale-95 transition-all">
+          <i data-lucide="chevron-left" class="w-5 h-5 text-gray-700"></i>
+        </button>
+        <div class="text-center">
+          <div id="display-dayofweek" class="text-xs text-gray-500 font-bold mb-0.5">月曜日</div>
+          <div id="display-date" class="text-lg font-black text-gray-800 tracking-tight">2026/06/11</div>
+        </div>
+        <button onclick="changeDate(1)" class="p-3 bg-gray-50 hover:bg-gray-100 rounded-full active:scale-95 transition-all">
+          <i data-lucide="chevron-right" class="w-5 h-5 text-gray-700"></i>
+        </button>
+      </div>
+
+      <!-- 今日のターゲット部位 -->
+      <div class="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-3xl shadow-md p-5 text-white flex items-center justify-between relative overflow-hidden">
+        <div class="absolute -right-4 -top-4 opacity-10"><i data-lucide="dumbbell" class="w-24 h-24"></i></div>
+        <div class="relative z-10">
+          <div class="text-blue-100 text-xs font-bold mb-1 tracking-wider">今日のターゲット</div>
+          <div id="target-muscle" class="text-2xl font-black">胸</div>
+        </div>
+        <button id="btn-copy-prev" onclick="handleCopyPrevious()" class="relative z-10 flex items-center gap-1.5 bg-white/20 hover:bg-white/30 px-3 py-2.5 rounded-xl text-sm font-bold transition-colors backdrop-blur-md active:scale-95">
+          <i data-lucide="copy" class="w-4 h-4"></i>前回コピー
+        </button>
+      </div>
+
+      <!-- 体重入力 -->
+      <div class="bg-white rounded-3xl shadow-sm p-5 border border-gray-100">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 text-gray-700 font-bold">
+            <div class="bg-blue-50 p-2 rounded-xl"><i data-lucide="scale" class="w-5 h-5 text-blue-600"></i></div>
+            体重
+          </div>
+          <div class="flex items-end gap-1">
+            <input 
+              type="text" 
+              inputmode="decimal" 
+              id="input-weight"
+              oninput="saveCurrentWeight(this.value)"
+              class="w-24 text-[22px] font-black bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-right focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all placeholder-gray-300"
+              placeholder="0.0"
+            >
+            <span class="text-sm text-gray-500 font-bold mb-2 ml-1">kg</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- トレーニング記録リスト -->
+      <div class="space-y-4">
+        <h3 class="font-bold text-gray-800 text-lg flex items-center gap-2 px-1">
+          <i data-lucide="activity" class="w-5 h-5 text-indigo-500"></i>
+          トレーニング記録
+        </h3>
+
+        <!-- 動的に出力されるコンテナ -->
+        <div id="exercise-list-container" class="space-y-4"></div>
+
+        <button onclick="handleAddExercise()" class="w-full py-4 bg-blue-50/50 border-2 border-dashed border-blue-200 text-blue-600 rounded-3xl font-bold flex items-center justify-center gap-2 active:bg-blue-100 transition-colors">
+          <i data-lucide="plus" class="w-5 h-5"></i>種目を追加
+        </button>
+      </div>
+    </section>
+
+    <!-- 2. HISTORY TAB (履歴画面) -->
+    <section id="tab-history" class="tab-content space-y-4">
+      <h2 class="text-2xl font-black text-gray-900 px-2 tracking-tight">履歴</h2>
+      <div id="history-container" class="space-y-4"></div>
+    </section>
+
+    <!-- 3. ANALYTICS TAB (分析画面) -->
+    <section id="tab-analytics" class="tab-content space-y-6">
+      <h2 class="text-2xl font-black text-gray-900 px-2 tracking-tight">分析・成果</h2>
+      <div class="bg-white rounded-3xl shadow-sm p-6 border border-gray-100">
+        <h3 class="text-xs font-black text-gray-400 tracking-widest uppercase mb-4 flex items-center gap-2">
+          <i data-lucide="trending-up" class="w-4 h-4 text-green-500"></i>体重トレンド <span class="lowercase font-medium">(週平均)</span>
+        </h3>
+        <div class="flex items-baseline gap-2 mb-6">
+          <span id="weekly-avg-weight" class="text-5xl font-black text-gray-900 tracking-tighter">--</span>
+          <span class="text-lg text-gray-400 font-bold">kg</span>
+        </div>
+        
+        <!-- SVGグラフコンテナ -->
+        <div id="chart-container"></div>
+      </div>
+    </section>
+
+    <!-- 4. SETTINGS TAB (設定画面) -->
+    <section id="tab-settings" class="tab-content space-y-6">
+      <h2 class="text-2xl font-black text-gray-900 px-2 tracking-tight">設定</h2>
+      <div class="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
+        <div class="p-5 bg-gray-50/80 border-b border-gray-100">
+          <h3 class="font-black text-gray-900 flex items-center gap-2">
+            <i data-lucide="calendar" class="w-5 h-5 text-blue-600"></i>分割ルーチン
+          </h3>
+          <p class="text-xs text-gray-500 font-medium mt-1.5 leading-relaxed">
+            曜日ごとのターゲット部位を設定します。<br/>リストから選ぶか、自由にテキスト入力できます。
+          </p>
+        </div>
+        <div id="split-settings-list" class="divide-y divide-gray-50">
+          <!-- 曜日設定行が動的に生成されます -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- BOTTOM NAVIGATION (iOS Safari最適化) -->
+  <nav class="fixed bottom-0 w-full bg-white/90 backdrop-blur-xl border-t border-gray-200 z-50 pb-[env(safe-area-inset-bottom)]">
+    <div class="max-w-md mx-auto flex justify-around px-2">
+      <button onclick="switchTab('record')" id="nav-record" class="nav-btn flex flex-col items-center py-3 px-4 flex-1 text-blue-600 active:scale-90 transition-all">
+        <i data-lucide="plus" class="w-6 h-6 mb-1"></i>
+        <span class="text-[10px] font-black">記録</span>
+      </button>
+      <button onclick="switchTab('history')" id="nav-history" class="nav-btn flex flex-col items-center py-3 px-4 flex-1 text-gray-400 active:scale-90 transition-all">
+        <i data-lucide="calendar" class="w-6 h-6 mb-1"></i>
+        <span class="text-[10px] font-bold">履歴</span>
+      </button>
+      <button onclick="switchTab('analytics')" id="nav-analytics" class="nav-btn flex flex-col items-center py-3 px-4 flex-1 text-gray-400 active:scale-90 transition-all">
+        <i data-lucide="bar-chart-2" class="w-6 h-6 mb-1"></i>
+        <span class="text-[10px] font-bold">分析</span>
+      </button>
+      <button onclick="switchTab('settings')" id="nav-settings" class="nav-btn flex flex-col items-center py-3 px-4 flex-1 text-gray-400 active:scale-90 transition-all">
+        <i data-lucide="settings" class="w-6 h-6 mb-1"></i>
+        <span class="text-[10px] font-bold">設定</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- グローバルサジェスト種目リストのデータリスト -->
+  <datalist id="global-exercise-list"></datalist>
+  <datalist id="body-parts-preset"></datalist>
+
+  <!-- --- JAVASCRIPT LOGIC (完全自己完結 & 永続化) --- -->
+  <script>
+    // --- 状態管理 ---
+    let currentDate = formatDate(new Date());
+    let activeTab = 'record';
+
+    // ローカルストレージからの読み込み、無ければデフォルト値をセット
+    const defaultSplits = { '日': 'オフ', '月': '胸', '火': '背中', '水': 'オフ', '木': '脚', '金': '肩・腕', '土': 'オフ' };
+    const defaultExercises = ['ベンチプレス', 'ダンベルフライ', 'ラットプルダウン', 'デッドリフト', 'スクワット', 'レッグプレス', 'ショルダープレス', 'サイドレイズ', 'アームカール', 'プランク'];
+    const bodyPartsPreset = ['オフ', '全身', '上半身', '下半身', 'プッシュ', 'プル', '胸', '背中', '脚', '肩', '腕', '腹筋'];
+
+    let splitConfig = JSON.parse(localStorage.getItem('fitTrack_splits')) || defaultSplits;
+    let workouts = JSON.parse(localStorage.getItem('fitTrack_workouts')) || {};
+    let weights = JSON.parse(localStorage.getItem('fitTrack_weights')) || {};
+    let knownExercises = JSON.parse(localStorage.getItem('fitTrack_exercises')) || defaultExercises;
+
+    // --- ユーティリティ ---
+    function formatDate(date) {
+      const d = new Date(date);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function getDayOfWeek(dateString) {
+      const days = ['日', '月', '火', '水', '木', '金', '土'];
+      return days[new Date(dateString).getDay()];
+    }
+
+    function calculate1RM(weight, reps) {
+      const w = parseFloat(weight);
+      const r = parseInt(reps, 10);
+      if (isNaN(w) || isNaN(r) || r <= 0) return 0;
+      if (r === 1) return w;
+      return Math.round(w * (1 + r / 30));
+    }
+
+    // --- タブ切り替え ---
+    function switchTab(tabId) {
+      activeTab = tabId;
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+      document.getElementById(`tab-${tabId}`).classList.add('active');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.remove('text-blue-600');
+        btn.classList.add('text-gray-400');
+        const label = btn.querySelector('span');
+        if (label) { label.classList.remove('font-black'); label.classList.add('font-bold'); }
+      });
+
+      const activeBtn = document.getElementById(`nav-${tabId}`);
+      if (activeBtn) {
+        activeBtn.classList.remove('text-gray-400');
+        activeBtn.classList.add('text-blue-600');
+        const label = activeBtn.querySelector('span');
+        if (label) { label.classList.remove('font-bold'); label.classList.add('font-black'); }
+      }
+
+      if (tabId === 'history') renderHistory();
+      if (tabId === 'analytics') renderAnalytics();
+      
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    // --- 日付操作 & 描画 ---
+    function changeDate(days) {
+      const d = new Date(currentDate);
+      d.setDate(d.getDate() + days);
+      currentDate = formatDate(d);
+      initRecordScreen();
+    }
+
+    function initRecordScreen() {
+      const dayOfWeek = getDayOfWeek(currentDate);
+      const target = splitConfig[dayOfWeek] || 'オフ';
+
+      document.getElementById('display-dayofweek').innerText = `${dayOfWeek}曜日`;
+      document.getElementById('display-date').innerText = currentDate.replace(/-/g, '/');
+      document.getElementById('target-muscle').innerText = target;
+
+      // コピーボタンの表示制御
+      const btnCopy = document.getElementById('btn-copy-prev');
+      if (target === 'オフ') {
+        btnCopy.classList.add('hidden');
+      } else {
+        btnCopy.classList.remove('hidden');
+      }
+
+      // 体重のセット
+      document.getElementById('input-weight').value = weights[currentDate] || '';
+
+      renderCurrentWorkouts();
+      renderDatalists();
+    }
+
+    function saveCurrentWeight(val) {
+      if (val === '') {
+        delete weights[currentDate];
+      } else {
+        weights[currentDate] = parseFloat(val);
+      }
+      localStorage.setItem('fitTrack_weights', JSON.stringify(weights));
+    }
+
+    // --- ワークアウト記録操作 (オートセーブ内蔵) ---
+    function renderCurrentWorkouts() {
+      const container = document.getElementById('exercise-list-container');
+      container.innerHTML = '';
+
+      const dayWorkouts = workouts[currentDate] || [];
+
+      if (splitConfig[getDayOfWeek(currentDate)] === 'オフ' && dayWorkouts.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 bg-white rounded-3xl border border-gray-100 shadow-sm">
+            <div class="bg-gray-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-3">
+              <span class="text-2xl">☕️</span>
+            </div>
+            <p class="text-gray-500 font-bold mb-4">今日は休息日です</p>
+            <button onclick="handleAddExercise()" class="text-blue-600 font-bold text-sm bg-blue-50 px-5 py-2.5 rounded-full active:scale-95 transition-transform">
+              記録を追加する
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      dayWorkouts.forEach((w, index) => {
+        const estimated1RM = calculate1RM(w.weight, w.reps);
+        const card = document.createElement('div');
+        card.className = "bg-white rounded-3xl shadow-sm p-4 border border-gray-100 relative group";
+        card.innerHTML = `
+          <div class="flex items-start justify-between mb-4 gap-3">
+            <div class="flex-1">
+              <div class="text-[10px] font-black text-blue-600 tracking-wider mb-1 uppercase">Exercise ${index + 1}</div>
+              <input 
+                type="text" 
+                value="${w.name}"
+                oninput="updateExercise('${w.id}', 'name', this.value)"
+                onblur="learnNewExercise(this.value)"
+                placeholder="種目名を入力 (例: ベンチプレス)"
+                class="w-full text-[18px] font-bold text-gray-900 bg-transparent border-b border-gray-200 focus:border-blue-600 focus:outline-none pb-1 placeholder-gray-300"
+                list="global-exercise-list"
+              />
+            </div>
+            <button onclick="removeExercise('${w.id}')" class="bg-red-50 text-red-500 p-2.5 rounded-full hover:bg-red-100 transition-colors active:scale-95">
+              <i data-lucide="trash-2" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div class="bg-gray-50 rounded-2xl p-2 border border-gray-100">
+              <label class="block text-[10px] text-gray-500 font-bold text-center mb-1">重量 (kg)</label>
+              <input 
+                type="text" inputmode="decimal"
+                value="${w.weight}"
+                oninput="updateExercise('${w.id}', 'weight', this.value)"
+                class="w-full bg-transparent text-[16px] font-black text-center focus:outline-none text-gray-800"
+                placeholder="0"
+              />
+            </div>
+            <div class="bg-gray-50 rounded-2xl p-2 border border-gray-100">
+              <label class="block text-[10px] text-gray-500 font-bold text-center mb-1">回数</label>
+              <input 
+                type="text" inputmode="numeric" pattern="[0-9]*"
+                value="${w.reps}"
+                oninput="updateExercise('${w.id}', 'reps', this.value)"
+                class="w-full bg-transparent text-[16px] font-black text-center focus:outline-none text-gray-800"
+                placeholder="0"
+              />
+            </div>
+            <div class="bg-gray-50 rounded-2xl p-2 border border-gray-100">
+              <label class="block text-[10px] text-gray-500 font-bold text-center mb-1">セット</label>
+              <input 
+                type="text" inputmode="numeric" pattern="[0-9]*"
+                value="${w.sets}"
+                oninput="updateExercise('${w.id}', 'sets', this.value)"
+                class="w-full bg-transparent text-[16px] font-black text-center focus:outline-none text-gray-800"
+                placeholder="0"
+              />
+            </div>
+          </div>
+
+          ${estimated1RM > 0 ? `
+            <div class="mt-3 pt-3 border-t border-gray-50 flex items-center justify-between px-1">
+              <span class="text-xs font-bold text-gray-400 flex items-center gap-1.5">
+                <i data-lucide="award" class="w-3.5 h-3.5 text-yellow-500"></i>推定1RM
+              </span>
+              <span class="font-black text-gray-800">${estimated1RM} <span class="text-[10px] text-gray-500 font-bold">kg</span></span>
+            </div>
+          ` : ''}
+        `;
+        container.appendChild(card);
+      });
+      lucide.createIcons();
+    }
+
+    function handleAddExercise() {
+      if (!workouts[currentDate]) workouts[currentDate] = [];
+      workouts[currentDate].push({
+        id: Date.now().toString(),
+        name: '', weight: '', reps: '', sets: ''
+      });
+      saveWorkouts();
+      renderCurrentWorkouts();
+    }
+
+    function updateExercise(id, field, value) {
+      if (!workouts[currentDate]) return;
+      workouts[currentDate] = workouts[currentDate].map(w => w.id === id ? { ...w, [field]: value } : w);
+      saveWorkouts();
+    }
+
+    function removeExercise(id) {
+      if (!workouts[currentDate]) return;
+      workouts[currentDate] = workouts[currentDate].filter(w => w.id !== id);
+      saveWorkouts();
+      renderCurrentWorkouts();
+    }
+
+    function learnNewExercise(name) {
+      const trimmed = name.trim();
+      if (trimmed && !knownExercises.includes(trimmed)) {
+        knownExercises.push(trimmed);
+        localStorage.setItem('fitTrack_exercises', JSON.stringify(knownExercises));
+        renderDatalists();
+      }
+    }
+
+    function saveWorkouts() {
+      // 空の種目は保存時にクリーンアップする（任意。基本的にはそのままリアクティブにストレージへ保存）
+      localStorage.setItem('fitTrack_workouts', JSON.stringify(workouts));
+    }
+
+    function handleCopyPrevious() {
+      const currentTarget = splitConfig[getDayOfWeek(currentDate)];
+      let prevDate = new Date(currentDate);
+      let found = false;
+
+      for (let i = 1; i <= 30; i++) {
+        prevDate.setDate(prevDate.getDate() - 1);
+        const prevStr = formatDate(prevDate);
+        if (getDayOfWeek(prevStr) === getDayOfWeek(currentDate) && workouts[prevStr] && workouts[prevStr].length > 0) {
+          const copied = workouts[prevStr].map(w => ({ ...w, id: Math.random().toString(36).substring(2, 9) }));
+          workouts[currentDate] = copied;
+          saveWorkouts();
+          renderCurrentWorkouts();
+          found = true;
+          break;
+        }
+      }
+      if (!found) alert('過去30日間に同じ曜日のトレーニング履歴が見つかりませんでした。');
+    }
+
+    // --- 履歴画面の描画 ---
+    function renderHistory() {
+      const container = document.getElementById('history-container');
+      container.innerHTML = '';
+
+      const historyDates = Object.keys(workouts).sort((a, b) => new Date(b) - new Date(a));
+
+      if (historyDates.length === 0) {
+        container.innerHTML = `<div class="text-center py-16 text-gray-400 font-bold bg-white rounded-3xl border border-gray-100">記録がありません</div>`;
+        return;
+      }
+
+      historyDates.forEach(date => {
+        const dayWorkouts = workouts[date] || [];
+        if (dayWorkouts.length === 0) return;
+
+        const weightStr = weights[date] ? `<div class="text-sm font-black text-blue-600 bg-blue-50 px-2 py-1 rounded-lg">${weights[date]} kg</div>` : '';
+        const card = document.createElement('div');
+        card.className = "bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden";
+        card.innerHTML = `
+          <div class="bg-gray-50/80 px-5 py-3 border-b border-gray-100 flex justify-between items-center">
+            <div class="font-black text-gray-800">${date.replace(/-/g, '/')} <span class="text-xs font-bold text-gray-500 ml-1">${getDayOfWeek(date)}</span></div>
+            ${weightStr}
+          </div>
+          <div class="p-2" id="history-items-${date}"></div>
+        `;
+        container.appendChild(card);
+
+        const itemsContainer = document.getElementById(`history-items-${date}`);
+        dayWorkouts.forEach(w => {
+          const item = document.createElement('div');
+          item.className = "flex justify-between items-center p-3 border-b border-gray-50 last:border-0";
+          item.innerHTML = `
+            <span class="font-bold text-gray-900 flex-1 truncate pr-2 text-sm">${w.name}</span>
+            <div class="flex gap-3 text-sm font-black text-gray-600 text-right shrink-0">
+              <span class="w-12">${w.weight}<span class="text-[10px] text-gray-400 ml-0.5">kg</span></span>
+              <span class="w-8">${w.reps}<span class="text-[10px] text-gray-400 ml-0.5">回</span></span>
+              <span class="w-8">${w.sets}<span class="text-[10px] text-gray-400 ml-0.5">S</span></span>
+            </div>
+          `;
+          itemsContainer.appendChild(item);
+        });
+      });
+    }
+
+    // --- 分析画面の描画 ---
+    function renderAnalytics() {
+      // 1. 週平均体重の計算
+      let sum = 0; let count = 0; const end = new Date(currentDate);
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(end); d.setDate(d.getDate() - i);
+        const val = weights[formatDate(d)];
+        if (val) { sum += val; count++; }
+      }
+      const avg = count > 0 ? (sum / count).toFixed(1) : '--';
+      document.getElementById('weekly-avg-weight').innerText = avg;
+
+      // 2. 体重トレンドデータの加工
+      const chartData = [];
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(end); d.setDate(d.getDate() - i);
+        const dateStr = formatDate(d);
+        if (weights[dateStr]) chartData.push({ label: dateStr, value: weights[dateStr] });
+      }
+
+      // 3. SVGグラフ生成
+      const chartContainer = document.getElementById('chart-container');
+      chartContainer.innerHTML = '';
+
+      if (chartData.length === 0) {
+        chartContainer.innerHTML = `<div class="h-48 flex items-center justify-center text-gray-400 bg-gray-50 rounded-2xl text-sm font-medium">14日以内に体重データがありません</div>`;
+        return;
+      }
+
+      const width = 400; const height = 200; const paddingX = 40; const paddingY = 30;
+      const values = chartData.map(d => d.value);
+      const minVal = Math.min(...values); const maxVal = Math.max(...values);
+      const yMin = Math.max(0, minVal - (maxVal - minVal) * 0.2);
+      const yMax = maxVal + (maxVal - minVal) * 0.2 || minVal + 1;
+      const range = (yMax - yMin) || 1;
+
+      const getX = (index) => paddingX + (index * ((width - paddingX * 2) / Math.max(1, chartData.length - 1)));
+      const getY = (val) => height - paddingY - ((val - yMin) / range) * (height - paddingY * 2);
+      const points = chartData.map((d, i) => `${getX(i)},${getY(d.value)}`).join(' ');
+
+      let pointsMarkup = '';
+      chartData.forEach((d, i) => {
+        pointsMarkup += `<circle cx="${getX(i)}" cy="${getY(d.value)}" r="4" fill="white" stroke="#10b981" stroke-width="2" />`;
+        if (i === 0 || i === chartData.length - 1) {
+          pointsMarkup += `<text x="${getX(i)}" y="${height - 5}" class="text-[10px] fill-gray-400 font-medium" text-anchor="middle">${d.label.slice(5)}</text>`;
+        }
+      });
+
+      chartContainer.innerHTML = `
+        <div class="w-full h-48 relative bg-white rounded-2xl p-2">
+          <svg viewBox="0 0 ${width} ${height}" class="w-full h-full overflow-visible">
+            <text x="${paddingX - 10}" y="${getY(yMax)}" class="text-[10px] fill-gray-400 font-medium" text-anchor="end" dominantBaseline="middle">${yMax.toFixed(1)}kg</text>
+            <text x="${paddingX - 10}" y="${getY(yMin)}" class="text-[10px] fill-gray-400 font-medium" text-anchor="end" dominantBaseline="middle">${yMin.toFixed(1)}kg</text>
+            <line x1="${paddingX}" y1="${getY(yMax)}" x2="${width - 10}" y2="${getY(yMax)}" stroke="#f3f4f6" stroke-width="1" stroke-dasharray="4 4" />
+            <line x1="${paddingX}" y1="${getY(yMin)}" x2="${width - 10}" y2="${getY(yMin)}" stroke="#f3f4f6" stroke-width="1" stroke-dasharray="4 4" />
+            <polyline points="${points}" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+            ${pointsMarkup}
+          </svg>
+        </div>
+      `;
+    }
+
+    // --- 設定画面の初期化 & 保存 ---
+    function initSettings() {
+      const listContainer = document.getElementById('split-settings-list');
+      listContainer.innerHTML = '';
+
+      ['月', '火', '水', '木', '金', '土', '日'].forEach(day => {
+        const value = splitConfig[day] || '';
+        const row = document.createElement('div');
+        row.className = "flex items-center justify-between p-4 px-5";
+        row.innerHTML = `
+          <span class="font-black text-gray-400 w-12 text-lg">${day}</span>
+          <div class="flex-1 relative flex items-center">
+            <input 
+              type="text"
+              value="${value}"
+              oninput="saveSplitSetting('${day}', this.value)"
+              list="body-parts-preset"
+              placeholder="部位を入力..."
+              class="w-full bg-gray-50 border border-transparent focus:bg-white focus:border-blue-200 rounded-xl py-2.5 px-3 text-[16px] font-bold text-gray-900 outline-none transition-all"
+            />
+            <i data-lucide="edit-3" class="w-4 h-4 text-gray-400 absolute right-3 pointer-events-none"></i>
+          </div>
+        `;
+        listContainer.appendChild(row);
+      });
+      lucide.createIcons();
+    }
+
+    function saveSplitSetting(day, val) {
+      splitConfig[day] = val;
+      localStorage.setItem('fitTrack_splits', JSON.stringify(splitConfig));
+    }
+
+    // --- サジェストリストなどのセットアップ ---
+    function renderDatalists() {
+      const exDatalist = document.getElementById('global-exercise-list');
+      exDatalist.innerHTML = knownExercises.map(ex => `<option value="${ex}"></option>`).join('');
+
+      const partDatalist = document.getElementById('body-parts-preset');
+      partDatalist.innerHTML = bodyPartsPreset.map(part => `<option value="${part}"></option>`).join('');
+    }
+
+    // --- 初回ロード時の実行 ---
+    window.onload = function() {
+      initRecordScreen();
+      initSettings();
+      lucide.createIcons();
+    }
+  </script>
+</body>
+</html>
+
+```
